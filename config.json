@@ -2,12 +2,12 @@
     "botToken": "MTQzOTI3NDAzMzAwMTY2MDYzOA.G4uKhi.tB3qj2H3A8gadFWadSyFCqp5ImjlaxDACA2O6E",
     "logs_channel_id": "1439192514354483281",
 
-    "prefix": "!",
-    "command_name": "run",
+    "prefix": "*",
+    "command_name": "start",
     
     "give_role": false,
     "role_name": "Nom du role",
 
-    "mass_dm": 3,
+    "mass_dm": ,
     "message": "yo join this op server https://discord.gg/hUpptmurqn"
 }
