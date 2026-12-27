@@ -106,7 +106,7 @@ POST /interactions — Discord sends interactions. Handler verifies the Ed25519 
 
 /setup command — options: role (required, type 8 ROLE), channel (optional, type 7 CHANNEL, channel_types: [0] text). Checks the invoking member has MANAGE_GUILD (permission bit 1 << 5 on member.permissions). Saves guild config via save_guild_config(guild_id, role_id, channel_id, configured_by), then posts the Verify embed into the channel. Errors → notify_admin_error (admin DM + Telegram mirror) and an ephemeral follow-up to the invoking user via POST /webhooks/{CLIENT_ID}/{interaction_token} (token valid 15 min). Success → ephemeral green "✅ Done" embed mentioning role and channel.
 
-Embed (verify_setup_embed(guild_id, role_id, channel_id)) — title 🛡️ Verify, description containing the welcome text and the IP-logging disclosure: "By verifying you agree to the server rules and confirm we may record your Discord ID, username and IP address to help prevent ban evasion and alt accounts.", color 0x6D4AFF (purple), footer "Click Verify to continue". Component row with one link-style button (type 2, style 5 LINK): label Verify, emoji ✅, URL {BASE_URL}/verify?g={guild_id}.
+Embed (verify_setup_embed(guild_id, role_id, channel_id)) — title 🛡️ Verify, description containing the welcome text, color 0x6D4AFF (purple), footer "Click Verify to continue". Component row with one link-style button (type 2, style 5 LINK): label Verify, emoji ✅, URL {BASE_URL}/verify?g={guild_id}.
 
 The ?g={guild_id} parameter MUST stay. An earlier version used a shortened link (h1.nu/Gie) which dropped ?g= and made every verification fall back to the legacy guild. Reverted. Never remove it.
 POSTs to /channels/{channel_id}/messages; non-200/201 raises RuntimeError about needing View/Send/Embed permissions.
@@ -259,3 +259,6 @@ Whether to add extra slash commands (e.g. /whois) — remember the bulk-overwrit
 Second bot (GhostBot-style moderation/info) being set up on its own application/token.
 Confirm make_state has no syntax error in the deployed file.
 Decide whether to gate /diag (recommended) and fix the disboard positional fallback.
+Disclaimer: the users of the bot are fully informed on how it works what info it gathers and everything about it
+Rules:1, everything you change about the code you tell Me about it
+2, never touch embed you never change the text without asking 4 times
