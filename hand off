@@ -1,367 +1,90 @@
 PROJECT MASTER BRIEF — Discord Verification Bot + Personal Links Site
 
-Single consolidated context document for Giego (Gie220) — merged from all prior handoff parts and the live app.py source. Give this to any assistant or collaborator and they are fully caught up.
-
-Updated 2026-12-28: tier 2 verification (/setup2) and the Telegram /find command added. Corrections applied throughout (marked in PART 18 CHANGE LOG) — anything contradicted by the deployed code has been fixed or removed. Rules are now 1–4 (3 and 4 added 2026-12-28, logged in PART 18).
+Hand-off doc for Giego (Gie220). Trimmed 2026-12-28 (third revision): redundant restating of app.py internals removed; keeps only context that isn't obvious from reading the code. Everything contradicted by deployed code has been fixed.
 
 PART 0 — ABOUT ME (THE OWNER)
 
-Name / handle: Giego. Public display name: Gie220. Writes code as a hobby.
-Runs a large Discord server big enough that alt accounts, ban evaders and raids are a real problem — hence the verification gate.
-Discord user ID: 1444050755173748898 (destination for bot admin DMs and error reports).
-Main Discord server (guild) ID: 1583609216835522590 — configured with /setup, the target of the links-page "Discord Server" entry.
-Default verified role ID: 1581347569240383680.
-Tier 2 verified role: to be created in Discord (Server Settings → Roles), then wired up by running /setup2 in the tier 2 channel. Record its role ID here once known.
-Public links (shown on /links):
-TikTok — https://www.tiktok.com/@gio220.2 (tracking params stripped)
-Discord user — https://discord.com/users/1444050755173748898
-YouTube — https://youtube.com/@gie2200
-Telegram — https://t.me/Gie220
-Email — zero.xerox006@slmails.com 
-Private Telegram monitoring group, chat ID -1006081613916 (negative = supergroup). Contains only me + my bots. Every verification and every bot error posts there. Tier 2 verifications are prefixed "[T2] ". This group is also where the new Telegram /find command is used (replies land in the same chat).
-GitHub: https://github.com/sosh64 — repo py, branch main, public (anything hardcoded in app.py is world-readable). Doc repo: sosh64/Hand-off.
-Hosting: Render free tier + PostgreSQL free tier + GitHub.
-Plans to run multiple bots all feeding the same Telegram group. A second bot (GhostBot-style moderation/info panel) is being set up — it must use its own Discord application and token, never the verification bot's (a token runs one process at a time; sharing would kill the verification bot and leak role-assignment power).
-Declined, permanently: (a) an IP-logger grabber/pixel — covert collection; (b) any quiz gate "granting access to a Proton account" — Proton has no such mechanism, credentials must never sit behind a guessable quiz. Accepted alternatives: Proton secure link sharing / Pass vault sharing / Emergency Access. The quiz code (QUIZ_HASHES, QUIZ_CONTENT, cookie signer, /1.114403748620311 route) was deliberately REMOVED — do not re-add it, the answer is no.
-Also declined, permanently: automating alt accounts to join servers or mass-DM advertise (Discord ToS violation — self-botting and spam; ban risk cascades to the main account and the server). Legitimate equivalent for targeted onboarding: Community Invites (see PART 17).
-Breach-site "search by Discord ID" services don't legitimately exist; legit path for self-check is HIBP on one's own email. OSINT stays public-data-only + own IP history (shared IPs make it suggestive, not proof).
-Preferences: complete copy-pasteable file replacements (whole app.py, not fragments) when code is asked for; exact ordered steps for manual Render/GitHub actions; direct honest security assessment (say plainly if something is exploitable); don't repeat the whole file back when it's on screen — just say what changed.
+Handle: Giego / Gie220. Hobbyist. Runs a Discord server big enough that alt accounts, ban evaders and raids are a real problem — hence the verification gate. Discord user ID: 1444050755173748898 (bot admin DMs + error reports). Main Discord server (guild) ID: 1583609216835522590. Tier 1 verified role: 1581347569240383680 ("bobby"). Tier 2 verified role: create it in Discord, wire it with /setup2 — record the ID here once known ("purple"). Private Telegram monitoring group, chat ID -1006081613916 (negative = supergroup). Only me + my bots. Every verification (tier-tagged [T2]/[T3]), every bot error, and every tier-3 application posts here. Application decisions happen HERE via 🟢 (bobby) / 🟣 (purple) buttons. GitHub: https://github.com/sosh64 — repo py, branch main, public (hardcoded constants are world-readable; secrets must never be hardcoded). Doc repo: sosh64/Hand-off. Hosting: Render free tier + PostgreSQL free tier + GitHub. Working with a second bot soon (moderation/info panel) — it must get its OWN Discord application + token. Never share the verification bot's token: a token runs one process at a time, and sharing leaks role-assignment power.
 
 PART 1 — WHAT THE PROJECT IS
 
-One Flask web app (app.py) on Render free tier, doing three things in one host, one process:
+One Flask app (app.py) on Render doing three things in one host, one process:
 
-Discord verification bot — TWO TIERS. Users click a Verify button in Discord, complete OAuth on the site, get the member role for their tier (normal /setup → tier 1, /setup2 → tier 2).
-Personal links page — public "link in bio" card at /links.
-Telegram feed — every verification (tier-tagged) and every bot error posted to the private monitoring group. The bot also LISTENS to that group: the /find command searches verification_history by username or user ID (see PART 9).
-Single file app.py, single public repo, single Render web service (sleeps when idle).
-
+Discord verification bot with THREE paths:
+Tier 1 (/setup): OAuth → bot assigns the configured role immediately.
+Tier 2 (/setup2): same, different role/table.
+Tier 3 (/setup3): OAuth → ONE question on a web form → application posted to Telegram → owner assigns bobby (🟢) or purple (🟣) role with one tap. The bot itself assigns NO role for tier 3.
+Personal links page at /links.
+Telegram feed + command listener (/find) + application approvals.
 PART 2 — HOSTING & DEPLOYMENT
 
-Repo: GitHub sosh64/py, branch main, public.
-Render: one Web Service, FREE instance (spins down ~15 min idle), Python 3.13.
-Build Command: pip install -r requirements.txt
-Start Command: python app.py
-BASE_URL = "https://py-jzpq.onrender.com" — hardcoded in app.py. Do not change: REDIRECT_URI derives from it and changing it breaks the OAuth callback registered in the Discord Developer Portal.
-requirements.txt: flask, requests, pynacl, psycopg2-binary, gunicorn.
-Dead files, delete if present (superseded when everything merged into app.py; nothing imports them): wsgi.py, profile.py, admin.py, avatar.png. Leftover imports can crash boot if the start command is wrong.
-Anti-sleep: keepalive_loop() pings {BASE_URL}/ every 10 min (KEEPALIVE_SECONDS = 600).
-One worker only — if gunicorn is ever used: --workers 1. The app holds lookup workers, invite cooldown, caches, the Telegram update offset and background loops in process memory; two workers would split that state and race.
-Past deploy failures, fixed: gunicorn: command not found (missing from requirements.txt) and ModuleNotFoundError: No module named 'requests' (Build Command contained the start command instead of pip install).
+Repo: sosh64/py, branch main. Render Web Service, FREE instance (sleeps ~15 min idle), Python 3.13. Build Command: pip install -r requirements.txt Start Command: python app.py requirements.txt: flask, requests, pynacl, psycopg2-binary, gunicorn. BASE_URL = "https://py-jzpq.onrender.com" — hardcoded, DO NOT change (REDIRECT_URI derives from it; changing it breaks the OAuth callback registered in the Discord Developer Portal). Anti-sleep: keepalive_loop() pings the URL every 10 min. ONE WORKER ONLY (free tier default). Lookup workers, invite cooldown, caches, Telegram offset and background loops all live in process memory — two workers would split that state and race. Single file app.py, two sections: SECTION 1 = bot (independent of SECTION 2), SECTION 2 = links page (fully self-contained, deletable without breaking the bot), then BOOT.
 
-PART 3 — FILE LAYOUT OF app.py
+PART 3 — ENV VARS (Render → Environment, never in the repo)
 
-Banner-comment divided:
+Refuses to start without: FLASK_SECRET, RELAY_SECRET, PUBLIC_KEY. Bot needs: CLIENT_ID, CLIENT_SECRET, BOT_TOKEN. DATABASE_URL — Postgres connection string; if unset, all data is in-memory only and lost on restart (including pending applications). ADMIN_KEY — admin-route password; falls back to FLASK_SECRET. Optional: TOKEN_RELAY_URL (relay proxy for Discord API — required when Render's egress IP is blocked; X-Relay-Secret header sent when set), SHOW_ERRORS (leave off), VERIFY_CHANNEL_ID (tier-1 fallback for /setup-embed), TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
 
-SECTION 1 — DISCORD VERIFICATION BOT: config, database, state signing (tier-aware), invite lookup, slash commands (/setup, /setup2), OAuth routes, admin routes, Telegram command listener (/find).
-SECTION 2 — PROFILE LINKS PAGE: fully self-contained — own CSS block, own constants, own route. Nothing in Section 1 calls into it; it touches no bot globals. Deletable from its banner to the BOOT banner without breaking the bot.
-BOOT: db_init(), background threads, app.run guard.
+PART 4 — DATA MODEL (PostgreSQL; all tables auto-created + migrated on boot)
 
-PART 4 — ENVIRONMENT VARIABLES (Render → Environment, never in the repo)
+verification_history — user_id PK, username, avatar, verified_at, guilds JSONB, ip, ip_checked_at. Upserted at verification; on conflict IP is COALESCE'd so a blank never wipes a known one. invite_cache — gid PK, kind (invite/listing/search), url, checked_at. Guild-ID-validated invite lookups. guild_config — tier 1 (/setup): role_id + channel_id. Role here = "bobby". guild_config_tier2 — tier 2 (/setup2), same schema, separate table. Role here = "purple". guild_config_tier3 — tier 3 (/setup3): channel_id ONLY, no role column — the roles it hands out come from tier 1/2 configs. /setup3 refuses to run unless BOTH tier 1 and tier 2 configs exist. applications — app_id PK, guild_id, user_id, username, avatar, answer, status (pending → submitted → decided), decided_role (bobby/purple), timestamps. Transitions are guarded in the SQL itself, so double submits/replays/double approvals all no-op. IPs auto-purged after 90 days (purge_old_ips, runs in the 10-min maintenance loop).
 
-Required — app refuses to start without them
+PART 5 — LOCKED DECISIONS (do not re-litigate)
 
-Variable	Purpose
-FLASK_SECRET	Random secret. Signs the OAuth state blob — INCLUDING the tier field — (HMAC-SHA256), the permanent server-list tokens; is Flask's secret_key; also the fallback admin key.
-RELAY_SECRET	Sent as X-Relay-Secret header when a token relay is used. Required unconditionally by current code even with no relay configured.
-PUBLIC_KEY	Discord application public key (hex) — PyNaCl verification of X-Signature-Ed25519 on interactions.
+Tier 3 question (owner-chosen, only question): "Tell us something you think makes a good community member." Lives in QUESTION_TEXT — change it there, never elsewhere. Form page: heading "Please fill in the form"; after submit: "Application submitted" / "Application submitted for admin viewing". Mobile-friendly (viewport meta, border-box, 16px textarea, full-width submit button). Telegram application message: application number, username (id), Server: <human-readable server NAME, not the guild ID — via guild_name() cache>, the ANSWER ONLY (question text is NOT repeated), inline buttons 🟢 and 🟣 only — no words, no deny button. Nobody is ever denied. Embeds: tier 1 purple 0x6D4AFF; tier 2 blurple 0x5865F2; tier 3 light orange 0xF5A623. All three use the SAME text (tier 1's) verbatim — the tier-3 embed reuses it unchanged (Rule 2). The tier rides inside the HMAC-signed OAuth state (?t=2/3 on the button URL). Old 4-field states lacking the tier still validate as tier 1, so pre-update Verify buttons survive deploys. No automation of alt accounts or mass-DM advertising — Discord ToS violation, permanently declined. Legitimate equivalent: Community Invites (Part 9).
 
-Required for the bot to function
+PART 6 — SECURITY POSTURE (short version)
 
-Variable	Purpose
-CLIENT_ID	Application ID — OAuth link, command registration.
-CLIENT_SECRET	OAuth secret — code-for-token exchange in /callback.
-BOT_TOKEN	Bot token — embeds, role assignment, DMs, command registration.
+In place: Ed25519 interaction verification; all admin routes (/history, /ip, /regen, /setup-embed, /cmdcheck, /lookupstatus) gated by constant-time ADMIN_KEY check; OAuth state HMAC-signed + 600 s + tier inside the signature (tier can't be forged from a tier-1 link); /apply bound to per-application HMAC tokens (only reachable via your own OAuth flow); applications single-use; approval callbacks honoured only from TELEGRAM_CHAT_ID; secrets only in env vars; IP logging disclosed in the embed, admin-only reveal, 90-day purge. Open items:
 
-Important
+/diag is still UNGATED (deliberate but recommend gating; two-line fix).
+Disboard lookup falls back to candidates[0] positionally — can label a wrong server's listing. Should return the search fallback when the name doesn't match.
+NO rate limit on tier-3 applications — a troll can spam applications and flood the Telegram group. If it bites: per-user cooldown or require an existing role.
+Channel permission is the real gate for tier 2/3 — anyone who can SEE the channel can use its button. By design; never rely on URL secrecy.
+/find replies include the stored IP — fine, same data the feed already posts; only TELEGRAM_CHAT_ID is served.
+PART 7 — GOTCHAS (read before touching anything)
 
-Variable	Purpose
-DATABASE_URL	PostgreSQL connection string; postgres:// rewritten to postgresql://. If unset: all data in-memory only, lost on restart.
+/setup3 must be run AFTER /setup and /setup2 exist (it hands out their roles). Role hierarchy: the bot's role must sit ABOVE bobby AND purple, or role assignment (and 🟢/🟣 approvals) fails — the application stays undecided so the tap can be retried after fixing roles. The Verify button URL must keep ?g=<guild_id> (an old shortened-link version dropped it and every verification fell back to the legacy guild). Never remove it. register_global_setup() bulk-overwrites ALL global commands with GLOBAL_COMMANDS = [/setup, /setup2, /setup3] — any new command must be added to that same list or it gets deleted. RELAY_SECRET is required even with no relay configured. Without DATABASE_URL, everything (all tiers' configs + pending applications) is in-memory and lost on restart. On Render, client_ip() reads X-Forwarded-For first (remote_addr is the proxy) — but the header is client-controllable outside the proxy; treat recorded IPs as advisory, not proof. Telegram: the bot must be in the group; disable privacy mode via BotFather (/setprivacy) or it only sees @mentions. If sends fail "chat not found", re-read the chat ID — supergroup IDs can change on group upgrade. Links-page "Discord Server" entry is a /verify URL, not an invite — flagged, unresolved, owner's call. If /links renders the "Online" page, an older file is deployed. The perm-list token is derived from the user ID, not stored — /regen always yields the identical link (can't be revoked without redesign). Extra bots need their own application/token — never share the verification bot's. Obsolete files to delete if present: wsgi.py, profile.py, admin.py, avatar.png.
 
-Optional
+PART 8 — DISCORD-SIDE CHECKLISTS
 
-Variable	Purpose
-ADMIN_KEY	Admin-route password; falls back to FLASK_SECRET. As sensitive as the bot token.
-TOKEN_RELAY_URL	Token-relay proxy for Discord API calls (used when Render's egress IP is blocked). Unset = direct to discord.com/api/v10.
-SHOW_ERRORS	"true" renders full tracebacks on error pages. Leave off in production.
-VERIFY_CHANNEL_ID	Fallback channel for /setup-embed when no per-guild config exists (tier 1 only).
-TELEGRAM_BOT_TOKEN	Token of the Telegram bot posting to the monitoring group — and of the /find listener (same bot).
-TELEGRAM_CHAT_ID	Group chat ID, currently -1006081613916. The ONLY chat the /find listener answers.
-PORT	Render sets it; app reads it, defaults to 3000.
+Tier 2 (owner checklist):
 
-No new env vars were added for tier 2 or for /find — the tier 2 role/channel come from /setup2 and live in the DB like tier 1; the listener reuses the Telegram vars.
+Server Settings → Roles → create the Tier 2 role; drag it below the bot's role.
+Run /setup2 in the tier 2 channel (pick the role; leave channel option empty to use current channel).
+Channel separation via permissions: deny View Channel to Tier 2 in the normal verify channel, deny View Channel to the normal verified role in the tier 2 channel.
+Instant role on join — Community Invites (native Discord, no code): click server name → Invite To Server → Edit invite link → Roles (Optional) → select Tier 2 → generate link. Everyone joining through THAT link gets the role instantly; roles persist after the invite expires. Requires Create Instant Invite + Manage Roles. This is the invite for the friend group; normal untagged link for everyone else.
+Roles-attached invite is effectively a key to the tier 2 role — set max uses/expiry if leak risk matters.
+Verify in Telegram: tier 2 verifications show "[T2] ".
+Tier 3 (owner checklist):
 
-Hardcoded constants (NOT env vars — publicly readable, repo is public)
+Prereqs: /setup and /setup2 already run for the guild.
+Bot's role ABOVE bobby and purple.
+Make the applications channel (permission is the gate — only intended people can see it).
+Run /setup3 in that channel (leave channel option empty). Light-orange Verify button posts.
+Flow: button → OAuth → form → submit → Telegram message with 🟢/🟣 → tap → role assigned, message edited to "approved".
+Nobody is ever denied — no deny button by design.
+PART 9 — CURRENT STATE / OPEN ITEMS
 
-BASE_URL = "https://py-jzpq.onrender.com"
-LEGACY_GUILD_ID = "1581346989705007174", LEGACY_ROLE_ID = "1581347569240383680" — fallback when the OAuth state carries no guild ID.
-YOUR_USER_ID = "1444050755173748898" — admin DM / error-report destination.
-Tuning: STATE_MAX_AGE = 600, MAX_429_WAIT = 25, CACHE_TTL = 24*3600, LOOKUP_CAP = 300, ERR_NOTIFY_COOLDOWN = 900, KEEPALIVE_SECONDS = 600, IP_RETENTION_DAYS = 90, PARALLEL_LOOKUP_WORKERS = 4, LOOKUP_WORKER_DELAY = 0.3, INVITE_REQUEST_SPACING = 0.8, INVITE_COOLDOWN_ON_429 = 120.0, WEB_TIMEOUT = 6. Added 2026-12-28: TG_FIND_LIMIT = 10 (max /find results replied).
-Quiz gate code deliberately removed (see Part 0) — never re-add.
+Deployed and working: all three verification paths; signed tier-aware state; applications + /apply form + Telegram approvals; mobile-friendly pages; invite lookup with rate-limit protection; IP logging with admin-only reveal + 90-day purge; links page; tier-tagged Telegram feed; /find listener; keepalive; DB upserts; auto-created tables. Open:
 
-PART 5 — DATA MODEL (PostgreSQL; tables created and migrated on boot)
+Discord Server link on /links: verify URL vs real invite (owner's call).
+Gate /diag; fix disboard positional fallback.
+Tier-3 application rate limit (Part 6).
+Wire tier 2 role Discord-side (Part 8) and run /setup3 (Part 8).
+Second bot on its own application/token.
+Possible extras if wanted: /whois command, IP-match feature, per-user application cooldown. Remember the bulk-overwrite constraint if adding commands.
+Disclaimer: users of the bot are fully informed about how it works, what info it gathers and everything about it.
 
-db_init() runs SCHEMA_SQL (CREATE TABLE IF NOT EXISTS) and MIGRATION_SQL (ALTER TABLE … ADD COLUMN IF NOT EXISTS) every start. On failure it logs and sets DATABASE_URL = "", falling back to in-memory dicts _MEM_FALLBACK / _MEM_GUILD_CONFIG / _MEM_GUILD_CONFIG2.
+PART 10 — RULES (never touch these)
 
-verification_history
+Everything you change about the code, you tell Me about it.
+Never touch the embed — never change the text without asking 4 times.
+After you have read this you reply with "I am now informed and hereby ready for orders".
+When done with a task, update this doc and write in the change logs. Never touch the rules.
+PART 11 — CHANGE LOG (this brief)
 
-user_id TEXT PRIMARY KEY, username TEXT NOT NULL, avatar TEXT, verified_at TIMESTAMPTZ NOT NULL DEFAULT now(), guilds JSONB NOT NULL DEFAULT '[]' (list of {id, name} at verification time), ip TEXT, ip_checked_at TIMESTAMPTZ.
-Upserted by record_verification(user, guilds, ip); on conflict the IP is replaced via COALESCE(new, old) so a blank IP never wipes a known one.
-Note (correction): load_history_entries() (the /history backing query) DOES fetch the ip column; the history PAGE simply never renders it inline — the IP is revealed only on the admin-gated /ip/<uid>. (An earlier version of this brief claimed a separate load_ip_for_user() query; that function does not exist in the deployed code.)
-Since 2026-12-28 the Telegram /find command also reads this data via load_history_entries() (all entries, filtered in Python by username substring / user ID prefix) — see PART 9.
+2026-12-28 — tier 2 update: Added /setup2, guild_config_tier2, tier in signed state (backward compatible), tier 2 embed/button, /verify?t=2, tier-aware callback, [T2] Telegram prefix, GLOBAL_COMMANDS = [/setup, /setup2], maintenance loop enforces the exact set, Part 8 tier-2 checklist. Corrected old doc errors: client_ip() was misnamed get_client_ip(); the /history query DOES fetch IPs (the page just never renders them); removed the fictional load_ip_for_user() and the stale make_state syntax-error warning; register_global_setup() description updated to the full command list.
 
-invite_cache — gid TEXT PRIMARY KEY, kind TEXT NOT NULL (invite | listing | search), url TEXT NOT NULL, checked_at TIMESTAMPTZ NOT NULL DEFAULT now().
+2026-12-28 (second revision) — tier 3 + refinements: Added /setup3 (+ SETUP3_COMMAND in GLOBAL_COMMANDS, now three commands), guild_config_tier3 (channel only), applications table + memory fallback, QUESTION_TEXT, single-use application helpers, tier "3" in the signed state, tier-3 branch in /callback (no role — redirect to /apply), /apply route with HMAC apply-tokens + 404/409 guards, send_application_to_telegram() with 🟢/🟣 inline keyboard, callback_query handling in the Telegram loop (approval runs on its own thread), guild_name() so Telegram shows the server NAME, mobile-first CSS for all pages, [T3] Telegram prefix, Part 8 tier-3 checklist. Owner-chosen: question #4, buttons are just 🟢 and 🟣, no deny button, question text not repeated in the Telegram message. Form-page texts owner-approved. Rule 2 honoured — tier-3 embed reuses tier-1 text verbatim, only colour differs. Untouched: tier 1/2 embeds and text, links page, invite lookup, env vars.
 
-guild_config — guild_id TEXT PRIMARY KEY, role_id TEXT NOT NULL, channel_id TEXT NOT NULL, configured_by TEXT, configured_at TIMESTAMPTZ NOT NULL DEFAULT now(). Tier 1 (/setup).
-
-guild_config_tier2 — identical schema, separate table. Tier 2 (/setup2). Added 2026-12-28; created automatically by SCHEMA_SQL on boot — no manual migration needed. Memory fallback: _MEM_GUILD_CONFIG2.
-Saved/read via save_guild_config2 / load_guild_config2. The two tables are intentionally separate so /setup and /setup2 can never overwrite each other.
-
-purge_old_ips() runs in the 10-minute maintenance loop: UPDATE … SET ip = NULL, ip_checked_at = NULL WHERE ip_checked_at < now() - make_interval(days => IP_RETENTION_DAYS).
-LOOKUP_CACHE is a process-memory mirror of invite_cache, keyed by guild ID, entries (timestamp, kind, url), TTL CACHE_TTL.
-
-PART 6 — VERIFICATION FLOW, END TO END
-
-POST /interactions — Discord sends interactions. Handler verifies the Ed25519 signature: VERIFY_KEY.verify(f"{ts}{raw_body}".encode(), sig) over X-Signature-Timestamp + raw body, using X-Signature-Ed25519; missing headers or bad signature → 401. Type 1 (PING) → {"type": 1}. Type 2 (slash command): setup and setup2 handled — each spawns its handler (handle_setup_command / handle_setup2_command) on a daemon thread and returns {"type": 5} (deferred, "thinking…"). Unknown commands → ephemeral error payload. Anything else → {"type": 1}.
-
-/setup command (tier 1) — options: role (required, type 8 ROLE), channel (optional, type 7 CHANNEL, channel_types: [0] text). Checks the invoking member has MANAGE_GUILD (permission bit 1 << 5 on member.permissions). Saves guild config via save_guild_config(guild_id, role_id, channel_id, configured_by), then posts the Verify embed into the channel. Errors → notify_admin_error (admin DM + Telegram mirror) and an ephemeral follow-up to the invoking user via POST /webhooks/{CLIENT_ID}/{interaction_token} (token valid 15 min). Success → ephemeral green "✅ Done" embed mentioning role and channel.
-
-/setup2 command (tier 2) — identical shape and permission gate: required role option (the tier 2 role), optional channel option. Saves to guild_config_tier2 via save_guild_config2, posts the tier 2 embed. Both handlers funnel into _do_setup_work(data, tier="1"|"2") — same permission check, same error paths, different table and embed. Success message names the tier and the right command ("/setup2 again to change anything").
-
-Embeds (verify_setup_embed(guild_id, role_id, channel_id, tier="1")) —
-Tier 1 (UNCHANGED — Rule 2 honoured, text untouched): title 🛡️ Verify, welcome description, color 0x6D4AFF (purple), footer "Click Verify to continue". Button URL {BASE_URL}/verify?g={guild_id}.
-Tier 2 (NEW button, new component — no existing embed text was modified): title 🛡️ Verify — Tier 2, description IDENTICAL text to tier 1, color 0x5865F2 (blurple, distinguishes it at a glance), same footer. Button URL {BASE_URL}/verify?g={guild_id}&t=2.
-Both are link-style buttons (type 2, style 5 LINK), label Verify, emoji ✅.
-
-The ?g={guild_id} parameter MUST stay. An earlier version used a shortened link (h1.nu/Gie) which dropped ?g= and made every verification fall back to the legacy guild. Reverted. Never remove it.
-POSTs to /channels/{channel_id}/messages; non-200/201 raises RuntimeError about needing View/Send/Embed permissions.
-
-GET /verify?g=…&t=… — validates guild ID is numeric (non-numeric → ""), reads the optional tier param (only "1" or "2" accepted; anything else silently treated as "1"), builds signed state via make_state(guild_id, ip=client_ip(), tier=tier), 302-redirects to https://discord.com/oauth2/authorize with client_id, redirect_uri, response_type=code, scope=identify guilds, state.
-
-The IP is captured HERE — at button-click time, in the user's own browser request — and rides inside the signed state, because /callback is Discord's server-side redirect and has no X-Forwarded-For of the user. The 600 s state window bounds how "fresh" that capture is.
-(Function-name correction: the deployed function is client_ip(), not get_client_ip() as previously written in this brief.)
-
-State blob — NEW FORMAT: "{ts}:{guild_id}:{tier}:{ip_b64}:{HMAC-SHA256}" (5 fields). ip_b64 = URL-safe base64 of the client IP, or - if empty. tier is "1" or "2" and is INSIDE the HMAC, so a user cannot forge or flip a tier-1 state into tier-2.
-check_state(state) returns (ok, reason, guild_id, tier, ip): constant-time hmac.compare_digest on the signature, age check against STATE_MAX_AGE = 600 s (negative or expired → reject with reason), then decode the IP.
-BACKWARD COMPATIBLE: the old 4-field format "{ts}:{guild_id}:{ip_b64}:{sig}" still validates and reads as tier 1 — so Verify buttons posted BEFORE the tier 2 update keep working after deploy, no re-setup needed. Malformed states, bad tiers, bad signatures and expired states are all rejected with a reason.
-(The old ⚠️ "make_state syntax error" worry is RESOLVED — the deployed make_state/check_state were fully rewritten in the 2026-12-28 update and are clean. Removed from open items.)
-
-GET /callback — the core route:
-
-Missing ?code → 400 "Try again / Click the Verify button in Discord."
-Missing CLIENT_ID/CLIENT_SECRET/BOT_TOKEN → 500 "Setup Error / Missing env vars."
-check_state(state) first; failure → 400 "Expired / Link expired" (+ log line with reason). State is validated before the token exchange.
-Target resolution (tier-aware): state has a guild → tier 2 loads load_guild_config2(), tier 1 loads load_guild_config(); config exists → (guild_id, cfg.role_id), else (None, None). State has no guild → (LEGACY_GUILD_ID, LEGACY_ROLE_ID) (legacy is always tier 1).
-Token exchange: form-encoded POST to TOKEN_URL with client_id, client_secret, grant_type=authorization_code, code, redirect_uri. Failure branches:
-body looks like HTML or mentions "cloudflare" → log_blocked_response + admin notify (Discord/CF blocking Render's IP);
-body contains invalid_grant → intentionally SILENT (stale code from a reloaded tab; log only, no DM);
-anything else → log + admin notify.
-All non-200 outcomes → 400 "Failed" page.
-Fetch profile: GET /users/@me with bearer token + fetch_all_guilds() (paginated /users/@me/guilds, limit=200, after cursor). Either failing → admin notify with both details, 400 "Failed" page.
-Success path, in order: a. make_server_list_token(user_id) + permanent link {BASE_URL}/servers/{token}. b. record_verification(user, guilds, ip_addr) (COALESCE upsert). c. _spawn_invite_lookups(guilds). d. Admin DM to YOUR_USER_ID: opens DM channel (POST /users/@me/channels), then sends content chunked at 1900 chars (2000-char limit minus headroom) with 0.5 s pauses; content = "✅ username (id)" (+ " *(tier 2)*" when tier 2) " via <guild> — N servers", "IP: …", one bullet per guild ("name (id)"), the permanent server-list link. DM failures logged + reported. e. send_telegram(...) — one line per verification: "[T2] " prefix when tier 2, then username (id), server count, IP, link. Lands in the monitoring group. f. Role assignment: PUT /guilds/{target_guild}/members/{user_id}/roles/{target_role} — the role for the tier the button belonged to. 200/204 = success; otherwise log + admin notify + warning note on the final page ("bot may be below that role in Server Settings" — role hierarchy). No guild/role resolved → page names the right command ("/setup" or "/setup2") in the explanation. g. "Verified ✅" page ("You're in as {username}. Close this tab."), username HTML-escaped.
-Whole route in try/except: unhandled exceptions → admin notify; then a traceback page if SHOW_ERRORS=true, else generic "Internal error".
-
-Permanent server-list link — make_server_list_token(user_id) = "{user_id}.{HMAC-SHA256('permlist:' + user_id)}", decoded by parse_server_list_token() (shape check, digit check, constant-time compare). {BASE_URL}/servers/{token} never expires — it re-reads history by user ID.
-
-Note: the token is derived, not stored — /regen/<uid> therefore produces a byte-identical link every time. Harmless by design, but the scheme cannot support revocable links without redesign.
-
-PART 7 — INVITE LOOKUP SUBSYSTEM
-
-For every guild a verified user is in, find a working invite. _lookup_one(guild) tries, in order:
-
-widget — GET /guilds/{gid}/widget.json with the bot token; uses instant_invite if present. (Why the bot needs the guild; why widgets must be enabled in server settings for this path.)
-vanity — guesses the vanity URL from the guild name (_slug_candidates, excluding _STOP_WORDS like "official", "server", "discord"), validates each candidate against the guild ID.
-websearch — DuckDuckGo HTML endpoint (https://html.duckduckgo.com/html/?q="<name>" discord.gg invite, browser UA), scraping invite codes from the markup (direct discord.gg/code matches + uddg= redirect targets), validating the first few.
-disboard — searches disboard.org/servers?keyword=<name>, matches a listing by normalised name, fetches the listing page, extracts invite codes; falls back to a "listing" result (the listing URL itself) if no invite validates. ⚠️ Known weakness: if no listing title matches, it takes candidates[0] — a positional guess that can label a wrong server's listing as LISTING. Recommended fix: return _fallback_search(guild) instead when _norm_name(title) doesn't match.
-fallback — _fallback_search(guild) returns a DuckDuckGo search URL for the guild's name.
-Every invite code is validated by validate_invite(code, expected_gid): GET /invites/{code} and the returned guild.id must equal the expected guild ID, otherwise rejected. This is what stops wrong-server invites appearing.
-
-Rate limiting: invite checks globally paced. _pace_invite() enforces INVITE_REQUEST_SPACING (0.8 s) between checks via _INVITE_NEXT_AT. On a 429, _invite_cooldown_set(INVITE_COOLDOWN_ON_429 = 120) starts a cooldown during which _invite_allowed() is false and invite checks are skipped immediately, never waited on. validate_invite uses max_retries=0 so a 429 never blocks a worker. (Note: callers can't distinguish "cooldown active" from "wrong guild" in the None return — fine behaviourally, blurrier in logs.)
-
-Workers: PARALLEL_LOOKUP_WORKERS = 4 daemon threads, started at boot by _ensure_lookup_workers() and re-spawned if any die. They pull guilds from _LOOKUP_QUEUE, cache results via _cache_put, discard from _LOOKUP_INFLIGHT, bump _LOOKUP_DONE_COUNT / _LOOKUP_LAST_PROGRESS (feeding /lookupstatus), then sleep LOOKUP_WORKER_DELAY (0.3 s). _spawn_invite_lookups(guilds) caps at LOOKUP_CAP = 300, skips anything cached or in-flight, enqueues the rest.
-(Unchanged by the tier 2 update.)
-
-PART 8 — HTTP REQUEST PLUMBING
-
-discord_request(method, url, *, max_retries=3, **kwargs) — one requests session (req); sets User-Agent, Accept; adds X-Relay-Secret when TOKEN_RELAY_URL is set (the relay rejects anything without it). Retries on requests.RequestException with 1.5 s sleeps; on 429 sleeps _429_wait_seconds(res) (parses retry_after from JSON body or Retry-After header, clamped to MAX_429_WAIT = 25) and retries up to max_retries; on final 429 logs via log_blocked_response and returns the response.
-notify_admin_error(context, exc=None, detail="") — anti-spam via _ERR_NOTIFY_TS / ERR_NOTIFY_COOLDOWN = 900 per context key. Builds a message: context, type(exc).__name__: message, truncated traceback (limit 8 frames, last 1200 chars), optional detail; truncates to 1900 chars. Sends as DM to YOUR_USER_ID (POST /users/@me/channels → POST /channels/{id}/messages) and mirrors a plain-text version to Telegram. Swallows all its own errors.
-avatar_url(user) — Discord CDN avatar URL or the default embed avatar.
-client_ip() — X-Forwarded-For first (first hop), else request.remote_addr. On Render, remote_addr is the proxy, so this is standard — but the header is client-controllable outside the proxy, so the recorded IP is advisory, not forensic proof.
-
-PART 9 — TELEGRAM INTEGRATION
-
-send_telegram(text) — checks both env vars; POSTs to https://api.telegram.org/bot{TOKEN}/sendMessage with {"chat_id": TELEGRAM_CHAT_ID, "text": text[:4000], "disable_web_page_preview": True}, timeout 8 s. Logs non-200, swallows exceptions.
-Called from two places: inside notify_admin_error (every error, plain-text variant) and in /callback (one line per successful verification). Since the tier 2 update the verification line is prefixed "[T2] " when the user verified via a tier 2 button — instant at-a-glance separation in the group.
-The group is private, contains only me + my bots; chat ID is negative (supergroup). If sends fail with "chat not found", re-read the ID via getUpdates — supergroup IDs can change if the group is upgraded. The bot must be a member to post; to read group messages, disable privacy mode in BotFather (/setprivacy) — a privacy-restricted bot only sees @mentions and replies.
-
-TELEGRAM COMMAND LISTENER (added 2026-12-28) — the bot now reads the group as well as posting to it.
-
-tg_api(method, timeout=35, **params) — POSTs to https://api.telegram.org/bot{TOKEN}/{method} with a JSON body via req; returns the parsed JSON or None on error (logged). Silent no-op when TELEGRAM_BOT_TOKEN is unset.
-tg_reply(text) — sendMessage into TELEGRAM_CHAT_ID (text truncated to 4000 chars, no link preview).
-tg_find(query) — searches ALL rows from load_history_entries() (in Python, case-insensitive) where the username contains the query OR the user_id starts with the query. No match → replies '🔍 No users matching "<query>"'. Otherwise replies a numbered list of at most TG_FIND_LIMIT = 10 matches: username, user ID, "Verified <date UTC> • N servers", "IP: <stored ip or none>", and the permanent server-list link {BASE_URL}/servers/{token} computed via make_server_list_token (the same link the verification line shows; it does NOT expose the admin key). Header says how many matched and how many were shown.
-telegram_command_loop() — daemon thread; if either Telegram var is unset it logs and returns (listener off). Sleeps 3 s, calls deleteWebhook (getUpdates fails while a webhook is set), then loops: GET getUpdates with timeout=25, offset=_TG_OFFSET[0], allowed_updates=["message"], HTTP timeout 40; non-200 → sleep 5 and retry. For each update it advances _TG_OFFSET[0] = update_id + 1, then ignores anything whose chat.id != TELEGRAM_CHAT_ID and anything whose text doesn't start with "/find" (so it also matches "/find@BotName …"). Empty argument → usage reply ("Usage: /find <username or user ID>"). Exceptions inside tg_find → logged + "❌ Search failed: <ExcName>" reply; exceptions in the loop → logged + sleep 5.
-Thread start: the block ends with a module-level guard — `if TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID: threading.Thread(target=telegram_command_loop, daemon=True).start()` — so it starts on import and needs no boot-section edit. It is NOT started by _start_background_tasks().
-Privacy mode: a privacy-restricted bot in a group only receives @mentions and /command@BotName replies. Either disable privacy (/setprivacy in BotFather) or send "/find@YourBotName text" — the startswith("/find") check accepts both.
-Security note (direct): this is an admin tool — /find echoes the stored IP, the same data the verification feed already posts to that same private group. If that's unwanted, delete the IP line in tg_find. Only the configured TELEGRAM_CHAT_ID is answered, so a stranger DMing the bot gets nothing. The search reads the whole verification_history table into memory and filters in Python — fine for hundreds to a few thousand users; a LIKE query is the scale fix if it ever gets big.
-Each future bot gets its own TELEGRAM_BOT_TOKEN but shares the same TELEGRAM_CHAT_ID. NOTE: two bots polling the same group with getUpdates both see updates; only the one with this listener will answer, but running multiple listeners means duplicate replies — keep the listener on one bot only (or filter by bot username in the command).
-
-PART 10 — SLASH COMMAND REGISTRATION
-
-GLOBAL_COMMANDS = [SETUP_COMMAND, SETUP2_COMMAND] — the complete global command set. SETUP_COMMAND ("setup") and SETUP2_COMMAND ("setup2") have identical option shapes (role required type 8, channel optional type 7 text-only); setup2's descriptions name it as the TIER 2 setup.
-register_global_setup() — PUT /applications/{CLIENT_ID}/commands with GLOBAL_COMMANDS. Discord's bulk-overwrite semantics mean this replaces the entire global command list — any future extra commands must be added to GLOBAL_COMMANDS in the same list or they get deleted.
-cleanup_per_guild_setup() — iterates the bot's guilds, GETs each guild's application commands, DELETEs each one, sleeping 0.3 s between deletions. Removes per-guild /setup copies from older versions.
-command_maintenance_loop() — every 10 min (while True: time.sleep(600)): (1) GET global commands; re-register if the live set is not exactly [/setup, /setup2] (missing or extra); (2) cleanup_per_guild_setup(); (3) purge_old_ips(). Each step independently try/except'ed, failures to the admin.
-Started at boot on a daemon thread by _boot_command_setup() (which itself registers + cleans once, then the loop maintains it).
-Note: /find is a Telegram chat command, NOT a Discord slash command — it is not in GLOBAL_COMMANDS and does not appear in Discord.
-
-PART 11 — ROUTES
-
-Public
-
-GET / — "Online / Verification server running." status page.
-GET /links and GET /links/ — profile links page (Section 2; both decorators, no trailing-slash redirect needed).
-GET /verify?g=<guild_id>&t=<tier> — starts OAuth, redirects to Discord. t is optional; only 1 or 2 accepted; default 1.
-GET /servers/<token> — permanent per-user server list page (tokenised). Invalid token → 403 "Link invalid"; no history entry → 404 "Verify once first…"; else render_servers_page(username, guilds).
-
-Admin (require ?key=ADMIN_KEY, constant-time compare, 403 "Wrong key." on mismatch; links carry ?key=… via _admin_qs())
-
-GET /history — table: avatar + username + monospace user ID, verified date (UTC, %Y-%m-%d %H:%M), server count, List page → (/regen/<uid>) and IP → (/ip/<uid>) links. The IP is NOT rendered inline — it lives behind the /ip/ link only. Status line: green "● PostgreSQL — permanent" or amber "● IN-MEMORY — set DATABASE_URL!".
-GET /ip/<user_id> — that user's stored IP in large monospace, or an explanation (verified before IP logging, or purged after IP_RETENTION_DAYS).
-GET /regen/<user_id> — 404 if no entry; else redirect to /servers/<token> for that user.
-GET /setup-embed?g=<guild_id>&t=<tier> — (re)posts the Verify embed. t=1 (default): config from guild_config or legacy fallbacks (LEGACY_ROLE_ID + VERIFY_CHANNEL_ID). t=2: config from guild_config_tier2 — no legacy fallback (a tier 2 setup must exist). 500 if no channel known; on failure error page + admin notify. Success page names the tier.
-GET /cmdcheck — JSON: global command list (names), per-guild command lists for the first 20 guilds.
-GET /lookupstatus — JSON: worker threads (alive + names), worker count, inflight count, done_since_boot, last_progress_seconds_ago, queue size, invite_allowed, invite_cooldown_seconds, memory-cache entry count, database on/off, web_timeout. Health dashboard for the lookup subsystem.
-GET /diag — ⚠️ STILL the one admin-ish route WITHOUT a key gate (documented as deliberate; it sends a dummy OAuth token request with fake credentials to TOKEN_URL and returns status, Content-Type, Server header, CF-Ray, body snippet — detects whether Discord/Cloudflare is blocking Render's egress IP and whether a relay answers). Recommended: gate it anyway — it's an unauthenticated endpoint that triggers a POST on every hit and can be hammered or used as a reachability oracle, for the cost of a two-line key check. Not yet gated.
-
-Machine endpoints (Discord-facing, not for browsers)
-
-POST /interactions — Ed25519-signed.
-GET /callback — OAuth redirect target.
-
-Telegram-facing (outbound; no HTTP route)
-
-The /find command is handled by telegram_command_loop() via Telegram's getUpdates API — no Flask route exists for it. See PART 9.
-
-PART 12 — PROFILE LINKS PAGE (SECTION 2)
-
-Unchanged by the tier 2 and /find updates.
-
-Self-contained block with its own CSS (PROFILE_STYLE — dark card, radial purple-tinted background, #6d4aff hover accent).
-
-Constants: DISPLAY_NAME = "Gie220", TAGLINE = "code • servers • stuff", AVATAR_COLOR = "#d5ff9b".
-The avatar is a plain 96 px circle filled with AVATAR_COLOR — no image, no monogram. An earlier AVATAR_PATH/AVATAR_URL scheme with /links/avatar.png was removed; only the colour remains.
-LINKS — ordered list of {name, url, icon} dicts, rendered top to bottom:
-TikTok — https://www.tiktok.com/@gio220.2 🎵 (tracking params stripped deliberately)
-Discord (user profile) — https://discord.com/users/1444050755173748898 💬
-Discord Server — https://py-jzpq.onrender.com/verify?g=1583609216835522590 🛡️ — a verify URL, NOT a discord.gg invite; sends people into OAuth rather than joining. Flagged, unresolved — Giego's call.
-YouTube — https://youtube.com/@gie2200 ▶️
-Telegram — https://t.me/Gie220 ✈️
-Email — mailto:zero.xerox006@slmails.com 📧
-links_page() — each row an <a class="link"> with icon span + name span; every value html.escaped (URLs with quote=True for attribute safety); card = avatar circle, <h1> name, tagline, links stack, "© name" footer. Registered on both /links and /links/.
-No database, no auth, no env vars.
-If the page ever renders the bot's "Online" page instead of the card, the route/mount is wrong — i.e. an older file is deployed (both live in app.py now).
-
-PART 13 — BACKGROUND THREADS (started once at boot by _start_background_tasks())
-
-All daemon threads. Unchanged by the tier 2 update; the Telegram listener was added 2026-12-28.
-
-_boot_command_setup — one-shot: register_global_setup() + cleanup_per_guild_setup(); errors to the admin.
-command_maintenance_loop — every 10 min: re-register commands (exact set [/setup, /setup2]), clean per-guild, purge_old_ips().
-keepalive_loop — sleeps 60 s first (let boot finish), then GETs {BASE_URL}/ every 600 s forever, swallowing all errors. Keeps the Render free instance awake.
-_ensure_lookup_workers() — starts the 4 lookup worker threads at boot rather than on first request.
-telegram_command_loop — started by a module-level guard at the end of the /find block (only if both Telegram vars are set), NOT from _start_background_tasks(). Long-polls getUpdates and answers /find. See PART 9.
-Then if __name__ == "__main__": app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 3000))).
-
-PART 14 — SECURITY POSTURE & DISPOSITIONS
-
-In place (confirmed from source):
-
-/interactions verifies Ed25519 signatures; 401 on missing headers or bad signature.
-All admin routes — /history, /ip/<uid>, /regen/<uid>, /setup-embed, /cmdcheck, /lookupstatus — gated by _check_admin_key() (constant-time hmac.compare_digest; 403 "Wrong key.").
-OAuth state is HMAC-SHA256-signed — now INCLUDING the tier field — time-limited (600 s), validated before the token exchange. A user cannot upgrade themselves to tier 2 by editing a URL: the tier is inside the signature. The ONLY way in as tier 2 is clicking a tier 2 button or holding a /verify?…&t=2 link within its 10-minute window.
-Permalinks are HMAC-signed tokens; wrong-server invites rejected by ID validation.
-Secrets live only in Render env vars, never in the repo.
-IP logging is disclosed in the embed, stored only at verification, passed through the signed state (not a cookie), visible only on admin-gated pages, purged after 90 days; the history page never prints it inline.
-Scraper/API data and user input treated as data throughout; all rendered names/URLs HTML-escaped.
-Telegram /find listener (added 2026-12-28): answers ONLY updates whose chat.id equals TELEGRAM_CHAT_ID; ignores everything else. The reply carries the same data the feed already posts to that private group (username, ID, date, server count, stored IP, permanent server-list link — the link is the user-facing HMAC-token URL, never the admin key). The bot token stays server-side; the listener makes outbound HTTPS calls only.
-Declined, permanently: covert IP-logger pixel; any Proton-credential quiz gate. Do not re-propose.
-
-Known exposures / recommendations:
-
-/diag ungated (deliberate but recommend gating — see Part 11). Still open.
-The repo is public → every hardcoded constant (BASE_URL, guild/role/user IDs, tuning constants) is world-readable. Secrets are not hardcoded; that's the line that matters.
-client_ip() trusts X-Forwarded-For; fine behind Render's proxy, but treat recorded IPs as advisory, not proof (shared/NAT IPs, spoofable off-proxy).
-Disboard strategy's candidates[0] positional fallback can surface a wrong server's listing (see Part 7).
-Tier 2 direct assessment (being direct per preference): the tier 2 BUTTON URL is only as secret as the channel it sits in — anyone who can SEE #verify-tier2 can copy the button link and complete a tier 2 verification from anywhere, inside the 10-minute state window. That is by design and acceptable: the protection is the channel permission (non-friends never see the channel), never URL secrecy. The friends-only invite link should also be treated as semi-secret — set max uses / expiry if leak risk matters.
-Telegram /find: the Telegram bot must have privacy mode disabled (or the command sent as /find@BotName) for the group to deliver the command. Anyone able to POST into the group could trigger searches — the group is private and bot-set, so this is acceptable; do not add this bot to public groups.
-
-PART 15 — KNOWN QUIRKS & GOTCHAS
-
-/setup and /setup2 are global; per-guild copies are deleted automatically.
-The links-page "Discord Server" entry is a /verify URL, not an invite — flagged, unresolved, Giego's call.
-Never reintroduce a shortened Verify-button link without preserving ?g=<guild_id> (the h1.nu/Gie incident).
-RELAY_SECRET is required even when no relay is configured.
-Without DATABASE_URL, everything is in-memory and lost on restart (including BOTH tiers' guild configs and the /find search source).
-On Render, request.remote_addr is the proxy; client_ip() reads X-Forwarded-For first.
-If /links renders the "Online" page, an older file is deployed.
-wsgi.py / profile.py / admin.py should not exist in the repo.
-Extra bots need their own Discord application and token — never share the verification bot's token.
-register_global_setup() bulk-overwrites ALL global commands with GLOBAL_COMMANDS = [/setup, /setup2] — add new commands to that same list, never as a separate registration.
-The Telegram listener lives in its own block after send_telegram() and starts itself at import; it is not wired into _start_background_tasks(). Move it there if you prefer, but don't start it twice.
-/find is only a Telegram chat command — not a Discord slash command.
-(Resolved 2026-12-28, removed as a worry:) make_state was once seen with an invalid line in a paste; the deployed make_state/check_state are clean and rewritten.
-Open-item ideas (recommended, not built): /whois command, an IP-match feature.
-Giego prefers: complete copy-pasteable files, exact ordered steps, direct security talk, no whole-file echo when it's on screen.
-
-PART 16 — CURRENT STATE / OPEN ITEMS
-
-Deployed and working: verification flow (both tiers); /setup2 + signed ?t=2 state; invite lookup; IP logging with admin-only reveal; links page; tier-tagged Telegram feed; role assignment with hierarchy-failure note; keepalive; DB upsert + 90-day IP purge; guild_config_tier2 table auto-created on boot; Telegram /find search over verification_history (username substring or user ID prefix, max 10 hits, replies in the monitoring group).
-
-Open:
-
-Discord Server link on /links — verify URL vs. real invite (owner's call).
-Whether to add extra slash commands (e.g. /whois) — remember the bulk-overwrite constraint (add to GLOBAL_COMMANDS) if so.
-Second bot (GhostBot-style moderation/info) being set up on its own application/token.
-Decide whether to gate /diag (recommended) and fix the disboard positional fallback.
-Discord-side tier 2 wiring (see PART 17): create the Tier 2 role, run /setup2 in the tier 2 channel, set the channel-permission separation, create the friends-only invite.
-Optional /find follow-ups: disable BotFather privacy mode if not yet done; decide whether /find should echo IPs; replace the full-table scan with a SQL LIKE query if the user count grows.
-
-Disclaimer: the users of the bot are fully informed on how it works, what info it gathers and everything about it.
-Rules:
-1, everything you change about the code you tell Me about it
-2, never touch embed — you never change the text without asking 4 times
-3, after you have read this you reply with "I am now informed and hereby ready for orders"
-4, when a task is done and this document is edited, the edit is written up in the change log (PART 18). Never touch the rules.
-and here is link to app.py
-https://github.com/sosh64/py/blob/main/app.py
-
-PART 17 — TIER 2 SETUP, DISCORD-SIDE (owner's checklist)
-
-The code is deployed; these are the manual steps that make two tiers real. No code needed for any of them.
-
-1. Create the role: Server Settings → Roles → create "Tier 2" (the blue one). Drag it BELOW your own highest role and BELOW the bot's role if the bot should manage it (Discord never lets a bot assign a role at or above its own).
-2. Run /setup2 inside #verify-tier2: pick the Tier 2 role as the role option, leave the channel option empty so it uses the current channel. Confirmation embed appears; a Verify button posts in the channel.
-3. Channel separation (pure Discord permissions, each tier can't see the other):
-   - In the normal #verify: edit channel → Permissions → add the Tier 2 role → deny View Channel.
-   - In #verify-tier2: add the normal verified role → deny View Channel.
-4. Instant blue role on join — Community Invites (native Discord feature): click server name → Invite To Server → Edit invite link → under Roles (Optional) select Tier 2 → generate link. Everyone joining through THAT link gets the Tier 2 role instantly; roles persist even after the invite expires/deletes. Requires Create Instant Invite + Manage Roles. This is the invite link to give the friend group. Hand the normal untagged link to everyone else.
-   - Tighter targeting also exists: targeted invites (target_users_file via API) restrict an invite to a specific list of Discord user IDs — closer to "these exact people join", without any automation.
-5. Semi-secret hygiene: a roles-attached invite is effectively a key to the tier 2 role. If leak risk matters, set max uses and/or an expiry when generating it. Anyone already in the server can also use the invite to pick up the role.
-6. Verify in Telegram: a tier 2 verification through the new button shows "[T2] " at the start of the line.
-
-PART 18 — CHANGE LOG (this brief)
-
-2026-12-28 (c) — Telegram /find command (code block appended after send_telegram()):
-
-CODE ADDED (new block, nothing existing edited): constants TG_FIND_LIMIT = 10 and _TG_OFFSET = [0]; helpers _tg_api / _tg_reply / _tg_find; daemon telegram_command_loop() polling getUpdates, answering /find only from TELEGRAM_CHAT_ID; module-level guard that starts the thread on import when both Telegram vars are set.
-DOC EDITS per Rule 4: PART 0 (group note mentions /find); PART 1 (Telegram feed bullet now says the bot also listens); PART 2 (single-worker note mentions the Telegram update offset); PART 3 (Section 1 line lists the Telegram command listener); PART 4 (Telegram vars describe the /find listener; TG_FIND_LIMIT added to tuning constants); PART 5 (verification_history note: /find reads load_history_entries); PART 9 (new TELEGRAM COMMAND LISTENER subsection incl. security note); PART 10 (note that /find is not a Discord slash command); PART 11 (Telegram-facing line); PART 13 (telegram_command_loop row); PART 14 (listener bullet + privacy note); PART 15 (listener quirks); PART 16 (deployed list + open items); this entry.
-CODE UNTOUCHED: embeds (Rule 2 — none), /setup, /setup2, /verify, /callback, /history, invite lookup, DB schema, env vars (no new ones).
-
-2026-12-28 (b) — doc housekeeping per Rule 4: the two rules Giego appended at the end of the file (reply phrase; edit-then-log, never touch the rules) were moved up and formatted into the Rules block in Part 16 as Rules 3 and 4 — rules 1 and 2 untouched, wording preserved. Added this entry to the change log. Nothing else changed.
-
-2026-12-28 — tier 2 update, aligned brief with deployed app.py:
-
-ADDED: /setup2, guild_config_tier2 table + memory fallback, tier field in the signed state (backward compatible), tier 2 embed/button, /verify?t=2, tier-aware callback role assignment, "[T2] " Telegram prefix, "*(tier 2)*" in admin DM, /setup-embed&t=2, GLOBAL_COMMANDS = [/setup, /setup2], maintenance loop checks the exact two-command set, PART 17 checklist.
-REMOVED as no longer true: the make_state "possible syntax error" warning (rewritten, clean, deployed); the claim that /history's SELECT never fetches IPs (the query does fetch ip; the PAGE never renders it — wording corrected); the load_ip_for_user() function (does not exist in deployed code); the single-command description of register_global_setup().
-CORRECTED: client_ip() was misnamed get_client_ip() in Parts 6/8.
-UNTOUCHED: tier 1 embed text (Rule 2 — no embed text was changed; the tier 2 embed is a NEW component whose description copies the tier 1 text verbatim). Section 2, invite lookup, request plumbing, Telegram mechanics, background threads, all env vars — unchanged.
+2026-12-28 (third revision) — doc trimmed: Removed everything that merely paraphrased app.py internals (full flow narration, request plumbing, thread inventory, route-by-route detail) and unrelated declined ideas (Proton quiz gate, IP-logger pixel). No code changes in this revision. Kept: owner info, locked decisions, security posture, gotchas, both checklists, open items, rules, change log.
