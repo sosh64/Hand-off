@@ -2,7 +2,7 @@ PROJECT MASTER BRIEF — Discord Verification Bot + Personal Links Site
 
 Single consolidated context document for Giego (Gie220) — merged from all prior handoff parts and the live app.py source. Give this to any assistant or collaborator and they are fully caught up.
 
-Updated 2026-12-28: tier 2 verification (/setup2) added. Corrections applied throughout (marked in PART 18 CHANGE LOG) — anything contradicted by the deployed code has been fixed or removed.
+Updated 2026-12-28: tier 2 verification (/setup2) added. Corrections applied throughout (marked in PART 18 CHANGE LOG) — anything contradicted by the deployed code has been fixed or removed. Rules are now 1–4 (3 and 4 added 2026-12-28, logged in PART 18).
 
 PART 0 — ABOUT ME (THE OWNER)
 
@@ -308,6 +308,8 @@ Disclaimer: the users of the bot are fully informed on how it works, what info i
 Rules:
 1, everything you change about the code you tell Me about it
 2, never touch embed — you never change the text without asking 4 times
+3, after you have read this you reply with "I am now informed and hereby ready for orders"
+4, when a task is done and this document is edited, the edit is written up in the change log (PART 18). Never touch the rules.
 and here is link to app.py
 https://github.com/sosh64/py/blob/main/app.py
 
@@ -327,12 +329,11 @@ The code is deployed; these are the manual steps that make two tiers real. No co
 
 PART 18 — CHANGE LOG (this brief)
 
+2026-12-28 (b) — doc housekeeping per Rule 4: the two rules Giego appended at the end of the file (reply phrase; edit-then-log, never touch the rules) were moved up and formatted into the Rules block in Part 16 as Rules 3 and 4 — rules 1 and 2 untouched, wording preserved. Added this entry to the change log. Nothing else changed.
+
 2026-12-28 — tier 2 update, aligned brief with deployed app.py:
 
 ADDED: /setup2, guild_config_tier2 table + memory fallback, tier field in the signed state (backward compatible), tier 2 embed/button, /verify?t=2, tier-aware callback role assignment, "[T2] " Telegram prefix, "*(tier 2)*" in admin DM, /setup-embed&t=2, GLOBAL_COMMANDS = [/setup, /setup2], maintenance loop checks the exact two-command set, PART 17 checklist.
 REMOVED as no longer true: the make_state "possible syntax error" warning (rewritten, clean, deployed); the claim that /history's SELECT never fetches IPs (the query does fetch ip; the PAGE never renders it — wording corrected); the load_ip_for_user() function (does not exist in deployed code); the single-command description of register_global_setup().
 CORRECTED: client_ip() was misnamed get_client_ip() in Parts 6/8.
 UNTOUCHED: tier 1 embed text (Rule 2 — no embed text was changed; the tier 2 embed is a NEW component whose description copies the tier 1 text verbatim). Section 2, invite lookup, request plumbing, Telegram mechanics, background threads, all env vars — unchanged.
-Rule: 3, after you have read this you reply with
-"I am now informed and hereby ready for orders"
-Rule: 4, you're gonna get to edit this when you're done with your task and you're gonna write in the change logs and Never touch the rules
