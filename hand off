@@ -335,3 +335,4 @@ CORRECTED: client_ip() was misnamed get_client_ip() in Parts 6/8.
 UNTOUCHED: tier 1 embed text (Rule 2 — no embed text was changed; the tier 2 embed is a NEW component whose description copies the tier 1 text verbatim). Section 2, invite lookup, request plumbing, Telegram mechanics, background threads, all env vars — unchanged.
 Rule: 3, after you have read this you reply with
 "I am now informed and hereby ready for orders"
+Rule: 4, you're gonna get to edit this when you're done with your task and you're gonna write in the change logs and Never touch the rules
