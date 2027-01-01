@@ -93,7 +93,7 @@ IPs auto-purged after 90 days (`purge_old_ips` in the 10-min maintenance loop).
 ## PART 7 — GOTCHAS (read before touching anything)
 
 - `SCHEMA_SQL` must be valid SQL as one string — one missing `);` makes Postgres reject the whole batch. When `db_init()` fails it sets `DATABASE_URL=""` for the life of the process, so the app silently runs IN-MEMORY and every write is lost on restart/deploy. Symptom: `/find` and `/ip` see nobody, `/history` empty, links 404 until recreated. Always check the boot log for `Database ready (PostgreSQL).`
-- **RENDER POSTGRES FREE TIER EXPIRES 30 DAYS AFTER CREATION** (14-day grace, then data deleted). An expired DB makes the app fall back to memory exactly as above. Check the Render dashboard; never keep prod data on a free Render Postgres.
+- postgres is on neon if the hand off says otherwise ignore it
 - `db_connect()` is pooled now (`psycopg2.pool.ThreadedConnectionPool`, 1–16 conns). Use `with db_connect() as conn:` as before. Don't call `psycopg2.connect` directly elsewhere.
 - `/setup3` must run AFTER `/setup` and `/setup2` exist.
 - Bot's role must sit ABOVE bobby AND purple or role assignment fails.
